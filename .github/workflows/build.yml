@@ -1,0 +1,64 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build
+        run: dotnet build BetterBeltStacking.csproj -c Release
+      - name: Offline regression tests
+        run: dotnet run --project tests/BetterBeltStacking.Tests.csproj -c Release
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Get-Content manifest.json -Raw | ConvertFrom-Json).version_number
+          New-Item -ItemType Directory -Force -Path dist/package | Out-Null
+          Copy-Item bin/Release/net472/BetterBeltStacking.dll,manifest.json,README.md,LICENSE -Destination dist/package
+          if (Test-Path icon.png) { Copy-Item icon.png -Destination dist/package }
+          Compress-Archive -Path dist/package/* -DestinationPath "dist/BetterBeltStacking-$version.zip"
+          Copy-Item bin/Release/net472/BetterBeltStacking.dll -Destination dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BetterBeltStacking
+          path: |
+            dist/*.zip
+            dist/*.dll
+          if-no-files-found: error
+
+  prerelease:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: BetterBeltStacking
+          path: dist
+      - name: Publish new experimental version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version_number"])')
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already exists; not overwriting it."
+            exit 0
+          fi
+          gh release create "v$version" "dist/BetterBeltStacking-$version.zip" dist/BetterBeltStacking.dll --target "$GITHUB_SHA" --title "Better Belt Stacking $version (experimental)" --prerelease --notes "Experimental build. Compilation and offline tests passed. In-game testing is pending. Back up saves and use a separate test save. Supports 8 or 16 items per cargo; restart after changing configuration."

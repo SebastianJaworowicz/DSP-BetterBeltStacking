@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <AssemblyName>BetterBeltStacking</AssemblyName>
+    <RootNamespace>BetterBeltStacking</RootNamespace>
+    <Version>0.1.0</Version>
+    <DSPGameLibsVersion Condition="'$(DSPGameLibsVersion)' == ''">0.10.35.29659-r.0</DSPGameLibsVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <PackageReference Include="DysonSphereProgram.GameLibs" Version="$(DSPGameLibsVersion)" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="UnityEngine.Modules" Version="2018.4.36" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
