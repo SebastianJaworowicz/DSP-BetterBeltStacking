@@ -1,15 +1,61 @@
 # Better Belt Stacking
 
-Experimental BepInEx plugin for Dyson Sphere Program. Increases the maximum number of items in a conveyor cargo from 4 to 8 or 16 without changing belt speed, cargo structure, or the save format. Built against DSP 0.10.35.29659 API references. Runtime validation is still required.
+**Better Belt Stacking** is a BepInEx mod for [Dyson Sphere Program](https://store.steampowered.com/app/1366540/Dyson_Sphere_Program/) that increases conveyor stack capacity and makes production outputs wait for complete stacks.
+
+Build more efficient factories by moving up to 8 or 16 items in a single conveyor cargo, without increasing belt speed.
+
+## Features
+
+| Device | Stack size | Behavior |
+| --- | ---: | --- |
+| Sorter Mk.I, Mk.II, Mk.III | 4 | Waits for a full batch when moving products from a production building to a belt |
+| Pile Sorter (Mk.IV) | 8 or 16 | Waits for a full batch when moving products from a production building to a belt |
+| Automatic Piler | Up to 8 or 16 | Combines conveyor cargo up to the configured limit |
+| Planetary and Interstellar Logistics Stations | Up to 8 or 16 | Extends automatic output stacking after the final vanilla stacking research |
+
+- Supports assemblers, smelters, chemical plants, refineries and matrix labs.
+- Production output batching works independently of sorter stacking research.
+- Supports normal and bidirectional Pile Sorter operation, including factories on other planets.
+- Preserves items and proliferator points when cargo is transferred.
+- Does not add new items, buildings or research, change belt speeds, or modify the save format.
+- Configurable features allow individual stacking mechanisms to be enabled or disabled.
+
+Belt-to-belt sorting retains the vanilla research requirements, with the maximum researched output limit extended to the configured stack size. Supplying ingredients to production buildings is unaffected by full-stack batching.
 
 ## Installation
 
-1. Install BepInEx 5.
-2. Back up your game saves; use a separate test save first.
-3. Extract the release archive and copy `BetterBeltStacking.dll` into `BepInEx/plugins/BetterBeltStacking/`. Do not install multiple copies of the plugin.
-4. Launch the game once to generate the config. Restart after changing it.
+### Requirements
 
-Configuration: `BepInEx/config/com.sebastianjaworowicz.dsp.betterbeltstacking.cfg`.
+- Dyson Sphere Program; built for game version **0.10.35.29659**.
+- BepInEx 5 installed in the game directory.
+
+### Install or update
+
+1. Close the game.
+2. Open the [latest release](https://github.com/SebastianJaworowicz/DSP-BetterBeltStacking/releases/latest) and download the versioned ZIP archive.
+3. Extract the archive and place `BetterBeltStacking.dll` in the following directory, creating the folder if necessary:
+
+   ```text
+   Dyson Sphere Program/
+     BepInEx/
+       plugins/
+         BetterBeltStacking/
+           BetterBeltStacking.dll
+   ```
+
+4. If updating, replace the previous DLL rather than installing a second copy.
+5. Disable AutoStackedProduct and any other mod that changes the same sorter stacking behavior.
+6. Start the game.
+
+## Configuration
+
+The configuration file is created automatically on the first launch:
+
+```text
+BepInEx/config/com.sebastianjaworowicz.dsp.betterbeltstacking.cfg
+```
+
+Default settings:
 
 ```ini
 [BeltStacking]
@@ -21,44 +67,57 @@ RequireFullStacks = true
 EnableAllSorterStacking = true
 ```
 
-Set `MaxStackSize` to 16 for larger stacks, or 4 to disable all patches. Configuration is read at startup; changing it while playing is unsupported.
+| Setting | Default | Description |
+| --- | --- | --- |
+| `MaxStackSize` | `8` | Maximum stack size for Pile Sorters, Automatic Pilers and automatic station output. Set to `16` for larger stacks; `4` disables all mod patches. |
+| `EnableStationStacking` | `true` | Extends automatic logistics station output stacking. |
+| `EnablePileSorterStacking` | `true` | Enables the sorter patches, including full-stack production output. |
+| `EnableAutomaticPilerStacking` | `true` | Increases the Automatic Piler's cargo merge limit. |
+| `RequireFullStacks` | `true` | Waits for complete batches on production outputs. Disable to use expanded limits without requiring a full batch. |
+| `EnableAllSorterStacking` | `true` | Enables four-item production batches on ordinary Mk.I–III sorters when full-stack batching is active. Disable to restrict this behavior to Pile Sorters. |
 
-## Scope of v0.2.0
+Restart the game after changing the configuration.
 
-- Automatic Piler: merges cargo up to the configured limit, including proportional proliferator distribution.
-- Production outputs (assemblers, smelters, chemical plants, refineries and matrix labs -> conveyor): Mk.I–III sorters wait for 4 items and Pile Sorters wait for the configured 8/16. The production-output setting deliberately grants these batch sizes regardless of researched sorter stacking technology. **Full batches have no timeout**: if a producer stops, a partial batch stays in the sorter until production resumes. If the recipe or filter changes so it cannot complete the held product, or an earlier save already has cargo in the insertion stage, the remainder may be released instead.
-- `RequireFullStacks = false` restores v0.1.0 sorter behavior. `EnableAllSorterStacking = false` limits new production batching to Pile Sorters; `EnablePileSorterStacking = false` disables all sorter patches. MaxStackSize=4 still disables all patches.
-- Belt-to-belt sorter stacking retains v0.1.0 behavior and research requirements. Belt-to-building inputs, storage and fuel transfer are not affected by production batching. No global recipe, production buffer, tech, or sorter-speed changes.
-- Full batches use the normal single-cargo insertion API rather than partially merging with nearby cargo. A blocked belt does not consume any part of the batch.
-- PLS/ILS: expands automatic output after maximum vanilla research. Select **Use technology** in the station UI. Explicit manual station settings and the vanilla slider remain 1–4.
-- No new item IDs, buildings, research nodes or assets. BetterMachines is not a dependency; throughput depends on belt speed and whether full stacks can be produced.
-- The plugin does not change rendering, Sandbox traffic monitor spawn limits, fractionator logic, or splitter storage output behavior.
-- Do not use AutoStackedProduct or other mods that alter the same cargo/stacking methods in the initial tests. Compatibility has not yet been verified.
+### Production output batching
 
-The plugin validates the expected IL patterns and rejects mismatched or ambiguous patterns; if installation fails, it attempts to roll back all its patches. Check the BepInEx log for a successful activation message before loading a save.
+With the default settings, ordinary sorters collect four finished products before placing a cargo on the belt, and Pile Sorters collect eight. This also applies to products with slow production cycles, such as matrices and high-purity silicon.
 
-## Save compatibility and limitations
+There is no timeout: a partial batch stays in the sorter until enough items are available. If a recipe or filter changes and the held product can no longer be collected, the sorter may release the remainder. Sorters already carrying cargo when the mod is installed may also release that existing cargo.
 
-The current cargo structure stores stack and total proliferator points in byte fields, and the game serializes these fields directly. 8/16 fit with Mk.III proliferator (32/64 points respectively). No new save sections are introduced. This is not a guarantee of backward compatibility for existing cargo: do not remove the mod or lower the limit while larger stacks are present, as unmodified consumers may have assumptions about stack height. Back up saves. Visual stack height (shader/mesh behavior), downstream consumption, and mixed stacks require in-game testing.
+A blocked conveyor does not consume any part of a complete batch. The sorter waits for a position where the full cargo can be placed.
 
-## Building
+### Logistics stations
 
-Use .NET SDK 8 (Windows or a machine with .NET Framework reference assemblies). The project uses NuGet game references, not a local game DLL.
+Select **Use technology** in the station's stacking settings. The mod extends the maximum automatically selected stack size after the final vanilla research. Manually selected values and the vanilla slider remain limited to 1–4.
+
+## Compatibility and saves
+
+- BetterMachines and GigaStationsUpdated are not required dependencies. Compatibility with additional mods depends on how they modify the game.
+- Do not use AutoStackedProduct alongside Better Belt Stacking.
+- The display of taller stacks may vary; use actual cargo quantities rather than visual height when checking throughput.
+- Fractionator logic, splitter behavior and sandbox traffic monitor spawn limits are not modified.
+
+The mod uses the existing cargo data and save structure. Back up your save before installing or changing stack limits. Before removing the mod or reducing the maximum stack size, clear larger stacks from your factory, including cargo held by sorters and pilers. Loading a save containing oversized stacks without the mod is not guaranteed to be compatible.
+
+## Troubleshooting
+
+If the mod does not load, inspect the BepInEx log (`BepInEx/LogOutput.log`) for Better Belt Stacking messages. Check that the correct DLL is installed, that no duplicate copy exists, and that your game version is supported.
+
+If production output stacks remain too small, verify that full-stack batching is enabled and that the sorter moves finished products directly from a production building onto a belt. For logistics stations, verify the stacking research and **Use technology** setting.
+
+For bug reports or feature requests, open an [issue](https://github.com/SebastianJaworowicz/DSP-BetterBeltStacking/issues). Include your game version, mod version, relevant configuration, other active mods and the BepInEx log.
+
+## Building from source
+
+The project uses the .NET 8 SDK and targets .NET Framework 4.7.2. Game and BepInEx references are retrieved through NuGet; a local copy of the game is not required for compilation.
 
 ```sh
 dotnet build BetterBeltStacking.csproj -c Release
 dotnet run --project tests/BetterBeltStacking.Tests.csproj -c Release
 ```
 
-The tests cover limit policy, targeted IL-rewrite patterns and game-facing batching decisions with small game API stubs, including blocked output and inc conservation. They do not execute the game. GitHub Actions creates a package from the compiled DLL and runs tests before publishing a prerelease.
+GitHub Actions builds the plugin and runs the regression tests before publishing a release. Release notes are maintained in [docs/releases](docs/releases).
 
-## In-game test checklist
+## License
 
-- Vanilla limit 4, then 8 and 16 in separate sessions, with a clean save.
-- Automatic Piler: merge 4+4, 8+8, uneven pairs, partially filled stacks and different item IDs; conserve total items and inc points.
-- Test all sorter grades with a slow/high-purity silicon smelter and white, green and yellow matrix labs. Verify actual 4/8/16 counts, no release of a partial product, continued production, recipe/filter change and blocked output. Test all three update paths and saves containing partial cargo.
-- Fully researched pile sorter: belt-to-belt and belt-to-building remain unchanged, including partial merges.
-- PLS/ILS automatic output: check the exact count on the belt, then check manual overrides still behave as in vanilla.
-- Mixed proliferated/unproliferated items, storage, fractionator and splitter paths. Check the physical rendering and actual count, not just apparent stack height.
-- Save/reload at the expanded limit and compare inventory counts and BepInEx logs.
-- Test BetterMachines separately after passing the vanilla cases.
+See [LICENSE](LICENSE) for license terms.

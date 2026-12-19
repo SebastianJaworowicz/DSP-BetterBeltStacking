@@ -33,7 +33,7 @@ namespace BetterBeltStacking
                     return;
                 }
                 GamePatches.Install(harmony, stations.Value, sorters.Value, pilers.Value);
-                Logger.LogInfo($"Better Belt Stacking active: limit={max.Value}, stations={stations.Value}, sorters={sorters.Value}, pilers={pilers.Value}, fullStacks={fullStacks.Value}, allSorters={allSorters.Value}. Experimental build; restart to change settings.");
+                Logger.LogInfo($"Better Belt Stacking active: limit={max.Value}, stations={stations.Value}, sorters={sorters.Value}, pilers={pilers.Value}, fullStacks={fullStacks.Value}, allSorters={allSorters.Value}. Restart to change settings.");
             }
             catch (Exception ex)
             {

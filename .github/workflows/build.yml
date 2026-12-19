@@ -38,7 +38,7 @@ jobs:
             dist/*.dll
           if-no-files-found: error
 
-  prerelease:
+  release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
@@ -50,15 +50,26 @@ jobs:
         with:
           name: BetterBeltStacking
           path: dist
-      - name: Publish new experimental version
+      - name: Publish or promote a release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           version=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version_number"])')
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "Release v$version already exists; not overwriting it."
+          tag="v$version"
+          notes="docs/releases/$tag.md"
+          if [[ ! -f "$notes" ]]; then
+            echo "No release notes for $tag; build artifacts are available without publishing a release."
             exit 0
           fi
-          gh release create "v$version" "dist/BetterBeltStacking-$version.zip" dist/BetterBeltStacking.dll --target "$GITHUB_SHA" --title "Better Belt Stacking $version (experimental)" --prerelease --notes "Experimental build. Compilation and offline tests passed. In-game testing is pending. Back up saves and use a separate test save. Supports 8 or 16 items per cargo; restart after changing configuration."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" == "true" ]]; then
+              gh release edit "$tag" --title "Better Belt Stacking $version" --prerelease=false --latest --notes-file "$notes"
+              gh release view "$tag" --json url,isPrerelease,isDraft,assets
+            else
+              echo "Release $tag is already published; preserving existing assets and metadata."
+            fi
+            exit 0
+          fi
+          gh release create "$tag" "dist/BetterBeltStacking-$version.zip" dist/BetterBeltStacking.dll --target "$GITHUB_SHA" --title "Better Belt Stacking $version" --latest --notes-file "$notes"
