@@ -1,7 +1,7 @@
 {
   "name": "BetterBeltStacking",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "https://github.com/SebastianJaworowicz/DSP-BetterBeltStacking",
-  "description": "Experimental 8/16 item conveyor stacks, extending automatic pilers, pile sorters and logistics stations after vanilla research.",
+  "description": "Full 4-item production batches on ordinary sorters, 8/16 on Pile Sorters; extended pilers and logistics stations.",
   "dependencies": ["xiaoye97-BepInEx-5.4.17"]
 }

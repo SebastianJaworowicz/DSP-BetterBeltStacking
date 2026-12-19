@@ -46,24 +46,82 @@ namespace BetterBeltStacking
             return code;
         }
 
-        internal static IEnumerable<CodeInstruction> PatchSorter(IEnumerable<CodeInstruction> instructions, FieldInfo stackOutput, FieldInfo itemCount, FieldInfo stackCount, MethodInfo insert)
+        internal static IEnumerable<CodeInstruction> PatchSorter(IEnumerable<CodeInstruction> instructions, FieldInfo stackOutput, FieldInfo itemCount, FieldInfo stackCount, FieldInfo stackInput, FieldInfo time, FieldInfo delay, MethodInfo insert, MethodInfo outputLimit, MethodInfo remainingDivisor, MethodInfo canPickMore, MethodInfo shouldRelease, MethodInfo insertBatch, bool bidirectional)
         {
             var code = instructions.ToList();
             int output = Unique(code, i => i >= 1 && i + 3 < code.Count && code[i - 1].opcode == OpCodes.Ldarg_0 && IsField(code[i], OpCodes.Ldfld, stackOutput) && (code[i + 1].opcode == OpCodes.Ldloca || code[i + 1].opcode == OpCodes.Ldloca_S) && (code[i + 2].opcode == OpCodes.Ldloca || code[i + 2].opcode == OpCodes.Ldloca_S) && IsCall(code[i + 3], insert), "sorter insertion limit");
+            int outputGate = Unique(code, i => i >= 1 && i + 2 < code.Count && code[i - 1].opcode == OpCodes.Ldarg_0 && IsField(code[i], OpCodes.Ldfld, stackOutput) && IsOne(code[i + 1]) && (code[i + 2].opcode == OpCodes.Ble || code[i + 2].opcode == OpCodes.Ble_S), "sorter stacked output gate");
             int divisor = Unique(code, i => i >= 3 && i + 4 < code.Count && IsField(code[i - 3], OpCodes.Ldfld, itemCount) && IsOne(code[i - 2]) && code[i - 1].opcode == OpCodes.Sub && IsFour(code[i]) && code[i + 1].opcode == OpCodes.Div && IsOne(code[i + 2]) && code[i + 3].opcode == OpCodes.Add && IsField(code[i + 4], OpCodes.Stfld, stackCount), "sorter remaining cargo count");
-            if (output >= divisor) throw new InvalidOperationException("Unexpected order of sorter insertion and remainder instructions.");
+            int pick = Unique(code, i => i + 4 < code.Count && code[i].opcode == OpCodes.Ldarg_0 && IsField(code[i + 1], OpCodes.Ldfld, stackCount) && code[i + 2].opcode == OpCodes.Ldarg_0 && IsField(code[i + 3], OpCodes.Ldfld, stackInput) && (code[i + 4].opcode == OpCodes.Bge || code[i + 4].opcode == OpCodes.Bge_S), "sorter pickup capacity");
+            int release = -1;
+            if (!bidirectional)
+                release = Unique(code, i => i + 9 < code.Count && code[i].opcode == OpCodes.Ldarg_0 && IsField(code[i + 1], OpCodes.Ldfld, stackCount) && code[i + 2].opcode == OpCodes.Ldarg_0 && IsField(code[i + 3], OpCodes.Ldfld, stackInput) && (code[i + 4].opcode == OpCodes.Beq || code[i + 4].opcode == OpCodes.Beq_S) && code[i + 5].opcode == OpCodes.Ldarg_0 && IsField(code[i + 6], OpCodes.Ldfld, time) && code[i + 7].opcode == OpCodes.Ldarg_0 && IsField(code[i + 8], OpCodes.Ldfld, delay) && (code[i + 9].opcode == OpCodes.Blt || code[i + 9].opcode == OpCodes.Blt_S) && i + 10 < code.Count && code[i + 4].operand is Label label && code[i + 10].labels.Contains(label), "sorter full-or-timeout release");
+            if (!(pick < outputGate && outputGate < output && output < divisor) || (!bidirectional && !(pick < release && release < outputGate))) throw new InvalidOperationException("Unexpected order of sorter instructions.");
+            // Reject another mod's branch into a replaced sequence. Preserve
+            // labels on the first instruction and original conditional branch.
+            CheckInterior(code, pick + 1, pick + 3);
+            if (!bidirectional) CheckInterior(code, release + 1, release + 8);
+            CheckInterior(code, output + 3, output + 3);
 
-            // Change the amount passed to the game's insertion API; the input
-            // capacity and persisted tech values are intentionally untouched.
-            code.Insert(output + 1, new CodeInstruction(OpCodes.Call, Helper(nameof(RuntimeLimits.ExpandTechLimit))));
-            divisor++;
-            // Keep the original label/exception-block ownership; replace the
-            // constant by a call based on the sorter's original output tech.
+            ReplaceWithCall(code[pick + 1], canPickMore);
+            Nop(code[pick + 2]); Nop(code[pick + 3]);
+            code[pick + 4].opcode = OpCodes.Brfalse;
+            if (!bidirectional)
+            {
+                code[release + 1].opcode = OpCodes.Ldarg_1;
+                code[release + 1].operand = null;
+                ReplaceWithCall(code[release + 2], shouldRelease);
+                for (int i = release + 3; i <= release + 8; i++) Nop(code[i]);
+                code[release + 9].opcode = OpCodes.Brfalse;
+            }
+
+            // The same scoped effective limit controls the stacked-output gate,
+            // cargo insertion and remaining stack count. Never change persisted
+            // technology fields even for ordinary sorters.
+            ReplaceWithCall(code[outputGate], outputLimit);
+            ReplaceWithCall(code[output], outputLimit);
             code[divisor].opcode = OpCodes.Ldarg_0;
             code[divisor].operand = null;
-            code.Insert(divisor + 1, new CodeInstruction(OpCodes.Ldfld, stackOutput));
-            code.Insert(divisor + 2, new CodeInstruction(OpCodes.Call, Helper(nameof(RuntimeLimits.SorterDivisor))));
+            code.Insert(divisor + 1, new CodeInstruction(OpCodes.Call, remainingDivisor));
+            ReplaceWithCall(code[output + 3], insertBatch);
+            code.InsertRange(output + 3, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Ldarg_1), new CodeInstruction(bidirectional ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0) });
+            // Added instructions can lengthen existing short branch distances.
+            ExpandShortBranches(code);
             return code;
+        }
+
+        private static void CheckInterior(List<CodeInstruction> code, int start, int end)
+        {
+            for (int i = start; i <= end; i++)
+                if (code[i].labels.Count != 0 || code[i].blocks.Count != 0) throw new InvalidOperationException("Unexpected branch or exception boundary inside sorter pattern.");
+        }
+
+        private static void Nop(CodeInstruction instruction)
+        {
+            instruction.opcode = OpCodes.Nop;
+            instruction.operand = null;
+        }
+
+        private static void ExpandShortBranches(List<CodeInstruction> code)
+        {
+            foreach (var instruction in code)
+            {
+                var op = instruction.opcode;
+                if (op == OpCodes.Br_S) instruction.opcode = OpCodes.Br;
+                else if (op == OpCodes.Brfalse_S) instruction.opcode = OpCodes.Brfalse;
+                else if (op == OpCodes.Brtrue_S) instruction.opcode = OpCodes.Brtrue;
+                else if (op == OpCodes.Beq_S) instruction.opcode = OpCodes.Beq;
+                else if (op == OpCodes.Bge_S) instruction.opcode = OpCodes.Bge;
+                else if (op == OpCodes.Bgt_S) instruction.opcode = OpCodes.Bgt;
+                else if (op == OpCodes.Ble_S) instruction.opcode = OpCodes.Ble;
+                else if (op == OpCodes.Blt_S) instruction.opcode = OpCodes.Blt;
+                else if (op == OpCodes.Bne_Un_S) instruction.opcode = OpCodes.Bne_Un;
+                else if (op == OpCodes.Bge_Un_S) instruction.opcode = OpCodes.Bge_Un;
+                else if (op == OpCodes.Bgt_Un_S) instruction.opcode = OpCodes.Bgt_Un;
+                else if (op == OpCodes.Ble_Un_S) instruction.opcode = OpCodes.Ble_Un;
+                else if (op == OpCodes.Blt_Un_S) instruction.opcode = OpCodes.Blt_Un;
+                else if (op == OpCodes.Leave_S) instruction.opcode = OpCodes.Leave;
+            }
         }
     }
 }

@@ -27,7 +27,7 @@ namespace BetterBeltStacking
             return matches[0];
         }
 
-        private static HarmonyMethod PatchMethod(string name) => new HarmonyMethod(RequireMethod(typeof(GamePatches), name, name == nameof(StationPrefix) ? new[] { typeof(int).MakeByRefType() } : new[] { typeof(IEnumerable<CodeInstruction>) }));
+        private static HarmonyMethod PatchMethod(string name) => new HarmonyMethod(RequireMethod(typeof(GamePatches), name, name == nameof(StationPrefix) ? new[] { typeof(int).MakeByRefType() } : name == nameof(SorterTranspiler) ? new[] { typeof(IEnumerable<CodeInstruction>), typeof(MethodBase) } : new[] { typeof(IEnumerable<CodeInstruction>) }));
 
         internal static void Install(Harmony harmony, bool stations, bool sorters, bool pilers)
         {
@@ -67,10 +67,10 @@ namespace BetterBeltStacking
             return PatchPatterns.PatchPiler(instructions, RequireField(type, "cacheCargoStack1", typeof(byte)), RequireField(type, "cacheCargoStack2", typeof(byte)), RequireField(type, "cacheItemId1", typeof(short)), RequireMethod(typeof(CargoContainer), "AddCargo", typeof(short), typeof(byte), typeof(byte)));
         }
 
-        public static IEnumerable<CodeInstruction> SorterTranspiler(IEnumerable<CodeInstruction> instructions)
+        public static IEnumerable<CodeInstruction> SorterTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             var type = typeof(InserterComponent);
-            return PatchPatterns.PatchSorter(instructions, RequireField(type, "stackOutput", typeof(byte)), RequireField(type, "itemCount", typeof(short)), RequireField(type, "stackCount", typeof(int)), RequireMethod(typeof(CargoTraffic), "TryInsertItemToBeltWithStackIncreasement", typeof(int), typeof(int), typeof(int), typeof(int), typeof(int).MakeByRefType(), typeof(int).MakeByRefType()));
+            return PatchPatterns.PatchSorter(instructions, RequireField(type, "stackOutput", typeof(byte)), RequireField(type, "itemCount", typeof(short)), RequireField(type, "stackCount", typeof(int)), RequireField(type, "stackInput", typeof(byte)), RequireField(type, "time", typeof(int)), RequireField(type, "delay", typeof(int)), RequireMethod(typeof(CargoTraffic), "TryInsertItemToBeltWithStackIncreasement", typeof(int), typeof(int), typeof(int), typeof(int), typeof(int).MakeByRefType(), typeof(int).MakeByRefType()), AccessTools.Method(typeof(SorterBatching), nameof(SorterBatching.OutputLimit)), AccessTools.Method(typeof(SorterBatching), nameof(SorterBatching.RemainingDivisor)), AccessTools.Method(typeof(SorterBatching), nameof(SorterBatching.CanPickMore)), AccessTools.Method(typeof(SorterBatching), nameof(SorterBatching.ShouldRelease)), AccessTools.Method(typeof(SorterBatching), nameof(SorterBatching.InsertBatch)), __originalMethod.Name == "InternalUpdate_Bidirectional");
         }
     }
 }

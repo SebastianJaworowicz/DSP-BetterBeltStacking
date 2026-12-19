@@ -10,27 +10,30 @@ namespace BetterBeltStacking
     {
         public const string Guid = "com.sebastianjaworowicz.dsp.betterbeltstacking";
         public const string Name = "Better Belt Stacking";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         private Harmony harmony;
 
         private void Awake()
         {
             var max = Config.Bind("BeltStacking", "MaxStackSize", 8, new ConfigDescription("Maximum cargo stack. Supported values: 4 (vanilla), 8, 16. Restart required.", new AcceptableValueList<int>(4, 8, 16)));
             var stations = Config.Bind("BeltStacking", "EnableStationStacking", true, "Expand automatic logistics-station output after the final vanilla stacking research.");
-            var sorters = Config.Bind("BeltStacking", "EnablePileSorterStacking", true, "Expand fully researched pile-sorter output and adjust its remaining cargo count.");
+            var sorters = Config.Bind("BeltStacking", "EnablePileSorterStacking", true, "Enable sorter changes (including optional production batching).");
             var pilers = Config.Bind("BeltStacking", "EnableAutomaticPilerStacking", true, "Expand the Automatic Piler merge limit.");
+
+            var fullStacks = Config.Bind("BeltStacking", "RequireFullStacks", true, "Wait for a complete batch when extracting products from assemblers, smelters or labs to a belt. No timeout; recipe/filter changes can release leftovers.");
+            var allSorters = Config.Bind("BeltStacking", "EnableAllSorterStacking", true, "Use complete 4-item batches on regular Mk.I-III production-output sorters when RequireFullStacks is enabled.");
 
             harmony = new Harmony(Guid);
             try
             {
-                RuntimeLimits.Configure(max.Value);
+                RuntimeLimits.Configure(max.Value, fullStacks.Value, allSorters.Value);
                 if (max.Value == RuntimeLimits.VanillaLimit)
                 {
                     Logger.LogInfo("Vanilla cargo stack limit selected; no patches installed.");
                     return;
                 }
                 GamePatches.Install(harmony, stations.Value, sorters.Value, pilers.Value);
-                Logger.LogInfo($"Better Belt Stacking active: limit={max.Value}, stations={stations.Value}, sorters={sorters.Value}, pilers={pilers.Value}. Experimental build; restart to change settings.");
+                Logger.LogInfo($"Better Belt Stacking active: limit={max.Value}, stations={stations.Value}, sorters={sorters.Value}, pilers={pilers.Value}, fullStacks={fullStacks.Value}, allSorters={allSorters.Value}. Experimental build; restart to change settings.");
             }
             catch (Exception ex)
             {
