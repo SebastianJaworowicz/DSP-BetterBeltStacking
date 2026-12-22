@@ -8,6 +8,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="GameStubs.cs" />
     <Compile Include="../src/SorterBatching.cs" Link="SorterBatching.cs" />
+    <Compile Include="../src/StationOutput.cs" Link="StationOutput.cs" />
     <Compile Include="../src/RuntimeLimits.cs" Link="RuntimeLimits.cs" />
     <Compile Include="../src/PatchPatterns.cs" Link="PatchPatterns.cs" />
     <PackageReference Include="Lib.Harmony" Version="2.3.3" />

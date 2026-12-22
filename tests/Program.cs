@@ -28,7 +28,7 @@ internal static class Program
     {
         public byte Stack1, Stack2, Output, Input;
         public short Item1, Count;
-        public int Groups, Time, Delay;
+        public int Groups, Time, Delay, StationCounter, BeltId, StorageInc;
         public int AddCargo(short item, byte count, byte inc) => 0;
         public void Insert(int belt, int offset, int item, int limit, ref int count, ref int inc) { }
     }
@@ -125,8 +125,44 @@ internal static class Program
             Throws(() => Sorter(changed, bidirectional).ToList(), "reject changed sorter IL");
             Check(Calls(changed, nameof(SorterBatching.OutputLimit)) == 0, "reject before partial edits");
         }
+        TestStationOutput();
         TestBatching();
         Console.WriteLine($"All {checks} checks passed.");
+    }
+
+    private static void TestStationOutput()
+    {
+        var station = new StationComponent();
+        var traffic = new CargoTraffic();
+        foreach (int stack in new[] { 1, 2, 3, 4, 8, 16 })
+        foreach (int speed in new[] { 1, 2, 5, 6, 9, 10, 12 })
+        {
+            traffic.beltPool[1].speed = speed;
+            int expected = stack > 4 && speed > 5 ? 0 : 1;
+            Check(StationOutput.Cooldown(1, traffic, station, stack) == expected, $"station cooldown for stack {stack}, belt speed {speed}");
+        }
+        station.pilerCount = 4;
+        Check(StationOutput.Cooldown(1, traffic, station, 8) == 1, "manual station output retains vanilla timing");
+        station.pilerCount = 0;
+        Check(StationOutput.Cooldown(0, traffic, station, 8) == 1 && StationOutput.Cooldown(2, traffic, station, 8) == 1 && StationOutput.Cooldown(1, null, station, 8) == 1, "invalid belts or traffic retain vanilla timing");
+        traffic.beltPool[1].id = 0;
+        Check(StationOutput.Cooldown(1, traffic, station, 8) == 1, "recycled belt retains vanilla timing");
+
+        var code = new List<CodeInstruction>
+        {
+            C(OpCodes.Stfld, Field(nameof(Fixture.StorageInc))),
+            C(OpCodes.Ldloc_S), C(OpCodes.Ldc_I4_1), C(OpCodes.Stfld, Field(nameof(Fixture.StationCounter))),
+            C(OpCodes.Ldloc_S), C(OpCodes.Ldc_I4_1), C(OpCodes.Stfld, Field(nameof(Fixture.StationCounter)))
+        };
+        var helper = typeof(StationOutput).GetMethod(nameof(StationOutput.Cooldown));
+        var patched = PatchPatterns.PatchStationCooldown(code, Field(nameof(Fixture.StationCounter)), Field(nameof(Fixture.BeltId)), Field(nameof(Fixture.StorageInc)), helper).ToList();
+        Check(patched[2].opcode == OpCodes.Dup && patched[3].opcode == OpCodes.Ldfld && patched[4].opcode == OpCodes.Ldarg_1 && patched[5].opcode == OpCodes.Ldarg_0 && patched[6].opcode == OpCodes.Ldarg_3 && patched[7].opcode == OpCodes.Call && patched[8].opcode == OpCodes.Stfld, "cooldown helper preserves slot reference and argument order");
+        Check(Calls(patched, nameof(StationOutput.Cooldown)) == 1 && patched[patched.Count - 2].opcode == OpCodes.Ldc_I4_1, "warper output cooldown unchanged");
+        var missing = new List<CodeInstruction> { C(OpCodes.Ldloc_S), C(OpCodes.Ldc_I4_1), C(OpCodes.Stfld, Field(nameof(Fixture.StationCounter))) };
+        Throws(() => PatchPatterns.PatchStationCooldown(missing, Field(nameof(Fixture.StationCounter)), Field(nameof(Fixture.BeltId)), Field(nameof(Fixture.StorageInc)), helper).ToList(), "reject changed station IL");
+        var ambiguous = new List<CodeInstruction>();
+        for (int i = 0; i < 2; i++) ambiguous.AddRange(new[] { C(OpCodes.Stfld, Field(nameof(Fixture.StorageInc))), C(OpCodes.Ldloc_S), C(OpCodes.Ldc_I4_1), C(OpCodes.Stfld, Field(nameof(Fixture.StationCounter))) });
+        Throws(() => PatchPatterns.PatchStationCooldown(ambiguous, Field(nameof(Fixture.StationCounter)), Field(nameof(Fixture.BeltId)), Field(nameof(Fixture.StorageInc)), helper).ToList(), "reject ambiguous station IL");
     }
 
     private static void TestBatching()

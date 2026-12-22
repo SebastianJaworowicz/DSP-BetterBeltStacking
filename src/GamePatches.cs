@@ -29,7 +29,7 @@ namespace BetterBeltStacking
 
         private static HarmonyMethod PatchMethod(string name) => new HarmonyMethod(RequireMethod(typeof(GamePatches), name, name == nameof(StationPrefix) ? new[] { typeof(int).MakeByRefType() } : name == nameof(SorterTranspiler) ? new[] { typeof(IEnumerable<CodeInstruction>), typeof(MethodBase) } : new[] { typeof(IEnumerable<CodeInstruction>) }));
 
-        internal static void Install(Harmony harmony, bool stations, bool sorters, bool pilers)
+        internal static void Install(Harmony harmony, bool stations, bool sorters, bool pilers, bool fastStationOutput)
         {
             RequireField(typeof(Cargo), "stack", typeof(byte));
             RequireField(typeof(Cargo), "inc", typeof(byte));
@@ -38,7 +38,7 @@ namespace BetterBeltStacking
             {
                 var method = RequireMethod(typeof(StationComponent), "UpdateOutputSlots", typeof(CargoTraffic), typeof(SignData[]), typeof(int), typeof(bool));
                 RequireField(typeof(StationComponent), "pilerCount", typeof(int));
-                harmony.Patch(method, prefix: PatchMethod(nameof(StationPrefix)));
+                harmony.Patch(method, prefix: PatchMethod(nameof(StationPrefix)), transpiler: fastStationOutput ? PatchMethod(nameof(StationOutputTranspiler)) : null);
             }
 
             if (pilers)
@@ -59,6 +59,12 @@ namespace BetterBeltStacking
         public static void StationPrefix(ref int __2)
         {
             __2 = RuntimeLimits.ExpandTechLimit(__2);
+        }
+
+        public static IEnumerable<CodeInstruction> StationOutputTranspiler(IEnumerable<CodeInstruction> instructions)
+        {
+            RequireField(typeof(BeltComponent), "speed", typeof(int));
+            return PatchPatterns.PatchStationCooldown(instructions, RequireField(typeof(SlotData), "counter", typeof(int)), RequireField(typeof(SlotData), "beltId", typeof(int)), RequireField(typeof(StationStore), "inc", typeof(int)), AccessTools.Method(typeof(StationOutput), nameof(StationOutput.Cooldown)));
         }
 
         public static IEnumerable<CodeInstruction> PilerTranspiler(IEnumerable<CodeInstruction> instructions)

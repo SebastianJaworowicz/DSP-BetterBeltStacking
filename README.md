@@ -61,6 +61,7 @@ Default settings:
 [BeltStacking]
 MaxStackSize = 8
 EnableStationStacking = true
+EnableFastStationOutput = true
 EnablePileSorterStacking = true
 EnableAutomaticPilerStacking = true
 RequireFullStacks = true
@@ -71,6 +72,7 @@ EnableAllSorterStacking = true
 | --- | --- | --- |
 | `MaxStackSize` | `8` | Maximum stack size for Pile Sorters, Automatic Pilers and automatic station output. Set to `16` for larger stacks; `4` disables all mod patches. |
 | `EnableStationStacking` | `true` | Extends automatic logistics station output stacking. |
+| `EnableFastStationOutput` | `true` | Allows automatic station outputs with stacks above four to fill faster-than-Mk.III belts without the vanilla extra idle tick. Requires `EnableStationStacking`. |
 | `EnablePileSorterStacking` | `true` | Enables the sorter patches, including full-stack production output. |
 | `EnableAutomaticPilerStacking` | `true` | Increases the Automatic Piler's cargo merge limit. |
 | `RequireFullStacks` | `true` | Waits for complete batches on production outputs. Disable to use expanded limits without requiring a full batch. |
@@ -89,6 +91,8 @@ A blocked conveyor does not consume any part of a complete batch. The sorter wai
 ### Logistics stations
 
 Select **Use technology** in the station's stacking settings. The mod extends the maximum automatically selected stack size after the final vanilla research. Manually selected values and the vanilla slider remain limited to 1–4.
+
+For belts faster than Mk.III (such as BetterMachines Mk.IV), expanded automatic output can use every available simulation tick instead of skipping a tick after each successful cargo. The normal belt-space checks remain in place. Vanilla belts, manually selected stack sizes, and warper output retain their original timing.
 
 ## Compatibility and saves
 

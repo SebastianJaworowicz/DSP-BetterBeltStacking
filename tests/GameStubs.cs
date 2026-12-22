@@ -12,7 +12,8 @@ public class FactorySystem { public AssemblerComponent[] assemblerPool; public L
 public struct AssemblerComponent { public int id; public RecipeExecuteData recipeExecuteData; }
 public struct LabComponent { public int id; public bool researchMode; public RecipeExecuteData recipeExecuteData; }
 public class RecipeExecuteData { public int[] products; }
-public struct BeltComponent { public int id; }
+public struct BeltComponent { public int id, speed; }
+public class StationComponent { public int pilerCount; }
 public class CargoTraffic
 {
     public BeltComponent[] beltPool = new[] { new BeltComponent(), new BeltComponent { id = 1 } };

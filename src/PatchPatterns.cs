@@ -46,6 +46,22 @@ namespace BetterBeltStacking
             return code;
         }
 
+        internal static IEnumerable<CodeInstruction> PatchStationCooldown(IEnumerable<CodeInstruction> instructions, FieldInfo counter, FieldInfo beltId, FieldInfo storageInc, MethodInfo cooldown)
+        {
+            var code = instructions.ToList();
+            // The product-output success block first stores remaining count/inc,
+            // then assigns counter = 1. Warper output has a separate assignment
+            // and must retain the original timing.
+            int point = Unique(code, i => i >= 2 && i + 1 < code.Count && IsField(code[i - 2], OpCodes.Stfld, storageInc) && IsLoadLocal(code[i - 1]) && IsOne(code[i]) && IsField(code[i + 1], OpCodes.Stfld, counter), "station product output cooldown");
+            // SlotData& is already on the stack. Preserve it for stfld while
+            // passing belt ID, traffic, station and technology stack to helper.
+            code[point].opcode = OpCodes.Dup;
+            code[point].operand = null;
+            code.InsertRange(point + 1, new[] { new CodeInstruction(OpCodes.Ldfld, beltId), new CodeInstruction(OpCodes.Ldarg_1), new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Ldarg_3), new CodeInstruction(OpCodes.Call, cooldown) });
+            ExpandShortBranches(code);
+            return code;
+        }
+
         internal static IEnumerable<CodeInstruction> PatchSorter(IEnumerable<CodeInstruction> instructions, FieldInfo stackOutput, FieldInfo itemCount, FieldInfo stackCount, FieldInfo stackInput, FieldInfo time, FieldInfo delay, MethodInfo insert, MethodInfo outputLimit, MethodInfo remainingDivisor, MethodInfo canPickMore, MethodInfo shouldRelease, MethodInfo insertBatch, bool bidirectional)
         {
             var code = instructions.ToList();
